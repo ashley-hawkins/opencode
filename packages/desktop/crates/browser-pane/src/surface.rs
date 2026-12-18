@@ -528,7 +528,7 @@ impl BrowserHost {
             .cursor(tab.cursor.to_rune())
             // The engine takes the primary, middle and secondary buttons (CEF has no others): a
             // Back or Forward press would reach the page as a primary click on what's under it.
-            .pointer_buttons([PointerButton::Middle])
+            .pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
             .children(ime_child);
         wire_osr_pointer_and_keys_inner(
             page,
@@ -563,21 +563,8 @@ impl BrowserHost {
             .on_layout_tx(move |s: &mut S, rect, tx| {
                 viewport::on_surface_layout(s, host_key, probe_layout.as_ref(), read, access, (tab_id, scale, z, true), rect, tx);
             })
-            .on_secondary_press_local(move |s: &mut S, p: PointerEvent, tx| {
-                if access(s).tab(tab_id).is_some_and(|t| t.prompts.has_blocking_modal()) {
-                    return;
-                }
-                let mods = pack_mods(tx.mods());
-                pressed(s, tab_id);
-                let host = access(s);
-                if let Some(t) = host.tab_mut(tab_id) {
-                    t.prompts.record_document_input();
-                }
-                host.set_surface_ime_anchor(tab_id, p.x, p.y);
-                for up in [false, true] {
-                    host.send_mouse_button(tab_id, p.x * z, p.y * z, PointerBtn::Secondary, up, 1, mods);
-                }
-            })
+            // `on_drag` forwards the right button; this keeps an ancestor's menu off the page.
+            .on_secondary_press_local(|_: &mut S, _: PointerEvent, _| {})
             // Trackpad/touchscreen pinches on every platform (including macOS) and Ctrl + wheel
             // off macOS step the page's zoom presets (`chromium.ts:289` `zoom-changed`), leaving
             // the window's own pinch zoom alone (including while a blocking page modal is open).

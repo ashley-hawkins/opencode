@@ -80,6 +80,10 @@ pub struct TabMenuState {
 }
 
 impl TabMenuState {
+    pub fn is_open(&self) -> bool {
+        self.held.lock().unwrap().is_some()
+    }
+
     pub fn cancel_all(&self) {
         if let Some(prev) = self.held.lock().unwrap().take() {
             prev.callback.cancel();
@@ -379,6 +383,10 @@ wrap_context_menu_handler! {
                 callback: callback.clone(),
             }) {
                 prev.callback.cancel();
+            }
+            // Ends the page's press, as a native menu's pointer grab does.
+            if let Some(host) = browser.as_ref().and_then(|b| b.host()) {
+                host.send_capture_lost_event();
             }
             let _ = self.out_tx.send(EngineMsg::ContextMenu { tab_id: self.tab_id, menu });
             1

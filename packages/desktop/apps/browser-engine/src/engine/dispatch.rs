@@ -99,7 +99,11 @@ impl EngineManager {
                 self.handle_resize_tab(tab_id, width_pt, height_pt, scale);
             }
             HostMsg::MouseMove { tab_id, x, y, mods, leave } => {
-                if let Some(t) = self.tabs.get(&tab_id) {
+                // An open page menu holds the right-drag, as a native menu grab does.
+                let right = event_flag(sys::cef_event_flags_t::EVENTFLAG_RIGHT_MOUSE_BUTTON);
+                if let Some(t) = self.tabs.get(&tab_id)
+                    && !(t.held_buttons & right != 0 && t.menu.is_open())
+                {
                     let ev = mouse_event(x, y, mods, t.held_buttons);
                     with_synthetic_current_event(|| {
                         t.host.send_mouse_move_event(Some(&ev), i32::from(leave));
@@ -133,6 +137,7 @@ impl EngineManager {
                             event_flag(sys::cef_event_flags_t::EVENTFLAG_LEFT_MOUSE_BUTTON),
                         ),
                     };
+                    let grabbed = up && matches!(button, PointerBtn::Secondary) && t.menu.is_open();
                     if up {
                         t.held_buttons &= !flag;
                     } else {
@@ -141,10 +146,12 @@ impl EngineManager {
                         t.prompts.popup_credit.store(true, Ordering::Release);
                         t.prompts.menu_suppressed.store(false, Ordering::Release);
                     }
-                    let ev = mouse_event(x, y, mods, t.held_buttons);
-                    with_synthetic_current_event(|| {
-                        t.host.send_mouse_click_event(Some(&ev), btn, i32::from(up), clicks as i32);
-                    });
+                    if !grabbed {
+                        let ev = mouse_event(x, y, mods, t.held_buttons);
+                        with_synthetic_current_event(|| {
+                            t.host.send_mouse_click_event(Some(&ev), btn, i32::from(up), clicks as i32);
+                        });
+                    }
                 }
             }
             HostMsg::Wheel { tab_id, x, y, dx, dy, mods } => {
